@@ -2,122 +2,249 @@
 const videoInput = document.getElementById("videoInput");
 const video = document.getElementById("video");
 const emptyVideo = document.getElementById("emptyVideo");
-
 const startSlider = document.getElementById("startSlider");
 const endSlider = document.getElementById("endSlider");
-
 const startLabel = document.getElementById("startLabel");
 const endLabel = document.getElementById("endLabel");
-
 const previewButton = document.getElementById("previewButton");
 
-let videoUrl = null;
+const MAX_CLIP_DURATION = 60;
 
-// Convertit les secondes en minutes:secondes
-function formatTime(seconds) {
-  if (!Number.isFinite(seconds)) return "0:00";
+let videoURL = null;
+let audioContext = null;
+let analyser = null;
+let source = null;
+let scanning = false;
 
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = Math.floor(seconds % 60);
+// Create the two buttons automatically
+const viralButtons = document.createElement("div");
+viralButtons.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;margin:15px 0;";
 
-  return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+viralButtons.innerHTML = `
+  <button id="bestMomentButton" style="padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#8b5cf6,#ec4899);color:white;font-weight:bold;">
+    ✂️ CUT BEST MOMENT
+  </button>
+  <button id="viralMomentButton" style="padding:13px;border:0;border-radius:12px;background:#242038;color:white;font-weight:bold;">
+    🔥 VIRAL MOMENT
+  </button>
+`;
+
+if (previewButton) {
+  previewButton.parentNode.insertBefore(viralButtons, previewButton);
+} else {
+  video.parentNode.insertBefore(viralButtons, video.nextSibling);
 }
 
-// Actualise les horaires affichés
-function updateRangeLabels() {
-  if (!startSlider || !endSlider) return;
+const bestMomentButton = document.getElementById("bestMomentButton");
+const viralMomentButton = document.getElementById("viralMomentButton");
 
-  if (Number(startSlider.value) > Number(endSlider.value)) {
-    endSlider.value = startSlider.value;
+function updateLabels() {
+  if (!video.duration) return;
+
+  const start = Number(startSlider.value);
+  const end = Number(endSlider.value);
+
+  startLabel.textContent = start.toFixed(1) + " s";
+  endLabel.textContent = end.toFixed(1) + " s";
+}
+
+function setClip(start, end) {
+  const duration = Math.min(MAX_CLIP_DURATION, video.duration);
+  start = Math.max(0, Math.min(start, video.duration - duration));
+  end = Math.min(video.duration, start + duration);
+
+  startSlider.value = start;
+  endSlider.value = end;
+
+  updateLabels();
+}
+
+videoInput.addEventListener("change", () => {
+  const file = videoInput.files[0];
+  if (!file) return;
+
+  if (videoURL) URL.revokeObjectURL(videoURL);
+
+  videoURL = URL.createObjectURL(file);
+  video.src = videoURL;
+  video.load();
+
+  video.style.display = "block";
+  if (emptyVideo) emptyVideo.style.display = "none";
+});
+
+video.addEventListener("loadedmetadata", () => {
+  const duration = video.duration;
+
+  startSlider.min = 0;
+  startSlider.max = duration;
+  endSlider.min = 0;
+  endSlider.max = duration;
+
+  setClip(0, Math.min(MAX_CLIP_DURATION, duration));
+});
+
+startSlider.addEventListener("input", updateLabels);
+endSlider.addEventListener("input", updateLabels);
+
+// Preview the selected clip
+function previewClip() {
+  if (!video.duration) return;
+
+  const start = Number(startSlider.value);
+  const end = Number(endSlider.value);
+
+  if (end <= start) {
+    alert("Choisis une fin après le début.");
+    return;
   }
 
-  if (startLabel) {
-    startLabel.textContent = formatTime(Number(startSlider.value));
+  if (end - start > MAX_CLIP_DURATION) {
+    alert("Maximum 60 secondes !");
+    endSlider.value = start + MAX_CLIP_DURATION;
+    updateLabels();
   }
 
-  if (endLabel) {
-    endLabel.textContent = formatTime(Number(endSlider.value));
+  video.currentTime = start;
+  video.play();
+}
+
+if (previewButton) {
+  previewButton.addEventListener("click", previewClip);
+}
+
+video.addEventListener("timeupdate", () => {
+  const end = Number(endSlider.value);
+
+  if (video.currentTime >= end) {
+    video.pause();
   }
+});
+
+// Prepare audio analysis
+async function prepareAudioAnalysis() {
+  if (!audioContext) {
+    audioContext = new AudioContext();
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+
+    source = audioContext.createMediaElementSource(video);
+    source.connect(analyser);
+    analyser.connect(audioContext.destination);
+  }
+
+  await audioContext.resume();
 }
 
-// Importer une vidéo
-if (videoInput && video) {
-  videoInput.addEventListener("change", (event) => {
-    const file = event.target.files?.[0];
+// Scan the video and find the loudest 60-second window
+async function findBestMoment() {
+  if (!video.src || !video.duration) {
+    alert("Importe d'abord une vidéo !");
+    return;
+  }
 
-    if (!file) return;
+  if (scanning) return;
 
-    if (!file.type.startsWith("video/")) {
-      alert("Choisis un fichier vidéo valide.");
-      return;
-    }
+  if (video.duration <= MAX_CLIP_DURATION) {
+    setClip(0, video.duration);
+    alert("Ta vidéo entière fait déjà 60 secondes ou moins !");
+    return;
+  }
 
-    if (videoUrl) {
-      URL.revokeObjectURL(videoUrl);
-    }
+  scanning = true;
+  bestMomentButton.disabled = true;
+  viralMomentButton.disabled = true;
 
-    videoUrl = URL.createObjectURL(file);
-    video.src = videoUrl;
-    video.load();
+  const originalRate = video.playbackRate;
+  const samples = [];
+  const data = new Uint8Array( analyser ? analyser.fftSize : 2048 );
 
-    if (emptyVideo) {
-      emptyVideo.hidden = true;
-    }
-  });
+  try {
+    await prepareAudioAnalysis();
 
-  // Détecter la durée de la vidéo
-  video.addEventListener("loadedmetadata", () => {
-    const duration = Math.floor(video.duration || 0);
+    video.pause();
+    video.currentTime = 0;
+    video.playbackRate = 4;
 
-    if (startSlider && endSlider) {
-      startSlider.max = duration;
-      endSlider.max = duration;
+    await video.play();
 
-      startSlider.value = 0;
-      endSlider.value = duration;
-    }
+    await new Promise((resolve) => {
+      function sample() {
+        if (!scanning) {
+          resolve();
+          return;
+        }
 
-    updateRangeLabels();
-  });
-}
+        analyser.getByteTimeDomainData(data);
 
-// Modifier le début et la fin
-if (startSlider) {
-  startSlider.addEventListener("input", updateRangeLabels);
-}
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const value = (data[i] - 128) / 128;
+          sum += value * value;
+        }
 
-if (endSlider) {
-  endSlider.addEventListener("input", updateRangeLabels);
-}
+        const rms = Math.sqrt(sum / data.length);
 
-// Prévisualiser l'extrait sélectionné
-if (previewButton && video) {
-  previewButton.addEventListener("click", () => {
-    if (!video.src) {
-      alert("Ajoute d'abord une vidéo.");
-      return;
-    }
+        samples.push({
+          time: video.currentTime,
+          score: rms
+        });
 
-    const start = Number(startSlider?.value || 0);
-    const end = Number(endSlider?.value || video.duration);
-
-    if (end <= start) {
-      alert("La fin doit être après le début.");
-      return;
-    }
-
-    video.currentTime = start;
-    video.play();
-
-    const stopAtEnd = () => {
-      if (video.currentTime >= end) {
-        video.pause();
-        video.removeEventListener("timeupdate", stopAtEnd);
+        if (video.ended) {
+          resolve();
+        } else {
+          requestAnimationFrame(sample);
+        }
       }
-    };
 
-    video.addEventListener("timeupdate", stopAtEnd);
-  });
+      requestAnimationFrame(sample);
+    });
+
+    video.pause();
+    video.playbackRate = originalRate;
+
+    if (!samples.length) {
+      throw new Error("Aucun son détecté.");
+    }
+
+    // Find the 60-second window with the highest average sound level
+    let bestStart = 0;
+    let bestScore = -1;
+
+    const step = 5;
+
+    for (let start = 0; start <= video.duration - MAX_CLIP_DURATION; start += step) {
+      const windowSamples = samples.filter(
+        item => item.time >= start && item.time < start + MAX_CLIP_DURATION
+      );
+
+      if (!windowSamples.length) continue;
+
+      const average = windowSamples.reduce(
+        (total, item) => total + item.score, 0
+      ) / windowSamples.length;
+
+      if (average > bestScore) {
+        bestScore = average;
+        bestStart = start;
+      }
+    }
+
+    setClip(bestStart, bestStart + MAX_CLIP_DURATION);
+    video.currentTime = bestStart;
+
+    alert("🔥 Meilleur passage détecté ! Durée : 60 secondes maximum.");
+
+  } catch (error) {
+    video.pause();
+    video.playbackRate = originalRate;
+    alert("Impossible d'analyser le son de cette vidéo. Vérifie qu'elle contient une piste audio.");
+  } finally {
+    scanning = false;
+    bestMomentButton.disabled = false;
+    viralMomentButton.disabled = false;
+  }
 }
 
-updateRangeLabels();
+bestMomentButton.addEventListener("click", findBestMoment);
+viralMomentButton.addEventListener("click", findBestMoment);
