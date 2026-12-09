@@ -1,67 +1,69 @@
+const videoInput = document.getElementById("videoFile");
+const video = document.getElementById("videoPreview");
+const videoArea = document.getElementById("videoArea");
+const dropZone = document.getElementById("dropZone");
 
-const videoInput = document.getElementById("videoInput");
-const video = document.getElementById("video");
-const emptyVideo = document.getElementById("emptyVideo");
-const startSlider = document.getElementById("startSlider");
-const endSlider = document.getElementById("endSlider");
+const startRange = document.getElementById("startRange");
+const endRange = document.getElementById("endRange");
 const startLabel = document.getElementById("startLabel");
 const endLabel = document.getElementById("endLabel");
-const previewButton = document.getElementById("previewButton");
 
-const MAX_CLIP_DURATION = 60;
+const previewButton = document.getElementById("previewClip");
+const downloadButton = document.getElementById("downloadClip");
+const clipLength = document.getElementById("clipLength");
 
+const fileName = document.getElementById("fileName");
+const fileDuration = document.getElementById("fileDuration");
+const trimHint = document.getElementById("trimHint");
+const status = document.getElementById("status");
+
+const MAX_DURATION = 60;
 let videoURL = null;
 let audioContext = null;
 let analyser = null;
-let source = null;
+let audioSource = null;
 let scanning = false;
 
-// Create the two buttons automatically
-const viralButtons = document.createElement("div");
-viralButtons.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;margin:15px 0;";
+document.getElementById("year").textContent = new Date().getFullYear();
 
-viralButtons.innerHTML = `
-  <button id="bestMomentButton" style="padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#8b5cf6,#ec4899);color:white;font-weight:bold;">
-    ✂️ CUT BEST MOMENT
-  </button>
-  <button id="viralMomentButton" style="padding:13px;border:0;border-radius:12px;background:#242038;color:white;font-weight:bold;">
-    🔥 VIRAL MOMENT
-  </button>
-`;
-
-if (previewButton) {
-  previewButton.parentNode.insertBefore(viralButtons, previewButton);
-} else {
-  video.parentNode.insertBefore(viralButtons, video.nextSibling);
+function formatTime(seconds) {
+  const value = Math.max(0, Math.floor(seconds || 0));
+  const minutes = Math.floor(value / 60);
+  const secs = value % 60;
+  return String(minutes).padStart(2, "0") + ":" +
+         String(secs).padStart(2, "0");
 }
 
-const bestMomentButton = document.getElementById("bestMomentButton");
-const viralMomentButton = document.getElementById("viralMomentButton");
+function getClipDuration() {
+  return Math.min(
+    MAX_DURATION,
+    Number(clipLength.value) || 30,
+    video.duration || MAX_DURATION
+  );
+}
 
 function updateLabels() {
-  if (!video.duration) return;
-
-  const start = Number(startSlider.value);
-  const end = Number(endSlider.value);
-
-  startLabel.textContent = start.toFixed(1) + " s";
-  endLabel.textContent = end.toFixed(1) + " s";
+  startLabel.textContent = formatTime(Number(startRange.value));
+  endLabel.textContent = formatTime(Number(endRange.value));
 }
 
-function setClip(start, end) {
-  const duration = Math.min(MAX_CLIP_DURATION, video.duration);
-  start = Math.max(0, Math.min(start, video.duration - duration));
-  end = Math.min(video.duration, start + duration);
+function setClip(start) {
+  const duration = getClipDuration();
+  const maxStart = Math.max(0, video.duration - duration);
 
-  startSlider.value = start;
-  endSlider.value = end;
+  start = Math.max(0, Math.min(start, maxStart));
+
+  startRange.value = start;
+  endRange.value = Math.min(video.duration, start + duration);
 
   updateLabels();
 }
 
-videoInput.addEventListener("change", () => {
-  const file = videoInput.files[0];
-  if (!file) return;
+function loadVideo(file) {
+  if (!file || !file.type.startsWith("video/")) {
+    alert("Choisis un fichier vidéo valide.");
+    return;
+  }
 
   if (videoURL) URL.revokeObjectURL(videoURL);
 
@@ -69,75 +71,111 @@ videoInput.addEventListener("change", () => {
   video.src = videoURL;
   video.load();
 
-  video.style.display = "block";
-  if (emptyVideo) emptyVideo.style.display = "none";
+  fileName.textContent = file.name;
+  videoArea.classList.remove("hidden");
+  dropZone.classList.add("hidden");
+
+  status.textContent = "Vidéo importée ! Tu peux préparer ton extrait.";
+}
+
+videoInput.addEventListener("change", () => {
+  loadVideo(videoInput.files[0]);
 });
 
 video.addEventListener("loadedmetadata", () => {
   const duration = video.duration;
 
-  startSlider.min = 0;
-  startSlider.max = duration;
-  endSlider.min = 0;
-  endSlider.max = duration;
+  startRange.disabled = false;
+  endRange.disabled = false;
+  previewButton.disabled = false;
 
-  setClip(0, Math.min(MAX_CLIP_DURATION, duration));
+  startRange.min = 0;
+  startRange.max = duration;
+  endRange.min = 0;
+  endRange.max = duration;
+
+  fileDuration.textContent = formatTime(duration);
+
+  setClip(0);
+
+  trimHint.textContent =
+    "Ton extrait ne peut pas dépasser 60 secondes.";
+
+  status.textContent = "Vidéo prête ! Choisis ton passage.";
 });
 
-startSlider.addEventListener("input", updateLabels);
-endSlider.addEventListener("input", updateLabels);
+startRange.addEventListener("input", () => {
+  const duration = getClipDuration();
+  const start = Number(startRange.value);
 
-// Preview the selected clip
-function previewClip() {
-  if (!video.duration) return;
+  endRange.value = Math.min(video.duration, start + duration);
 
-  const start = Number(startSlider.value);
-  const end = Number(endSlider.value);
+  updateLabels();
+});
 
-  if (end <= start) {
-    alert("Choisis une fin après le début.");
+endRange.addEventListener("input", () => {
+  const start = Number(startRange.value);
+  const maxEnd = Math.min(video.duration, start + MAX_DURATION);
+
+  endRange.value = Math.min(
+    maxEnd,
+    Math.max(start, Number(endRange.value))
+  );
+
+  updateLabels();
+});
+
+clipLength.addEventListener("change", () => {
+  if (video.duration) setClip(Number(startRange.value));
+});
+
+function previewSelectedClip() {
+  if (!video.src || !video.duration) {
+    alert("Importe d'abord une vidéo !");
     return;
   }
 
-  if (end - start > MAX_CLIP_DURATION) {
-    alert("Maximum 60 secondes !");
-    endSlider.value = start + MAX_CLIP_DURATION;
-    updateLabels();
+  const start = Number(startRange.value);
+  const end = Number(endRange.value);
+
+  if (end <= start) {
+    alert("Choisis un passage valide.");
+    return;
   }
 
   video.currentTime = start;
   video.play();
 }
 
-if (previewButton) {
-  previewButton.addEventListener("click", previewClip);
-}
+previewButton.addEventListener("click", previewSelectedClip);
 
 video.addEventListener("timeupdate", () => {
-  const end = Number(endSlider.value);
-
-  if (video.currentTime >= end) {
+  if (video.currentTime >= Number(endRange.value)) {
     video.pause();
   }
 });
 
-// Prepare audio analysis
-async function prepareAudioAnalysis() {
-  if (!audioContext) {
-    audioContext = new AudioContext();
-    analyser = audioContext.createAnalyser();
-    analyser.fftSize = 2048;
+// Add the two viral buttons
+const viralButtons = document.createElement("div");
 
-    source = audioContext.createMediaElementSource(video);
-    source.connect(analyser);
-    analyser.connect(audioContext.destination);
-  }
+viralButtons.style.cssText =
+  "display:flex;flex-wrap:wrap;gap:10px;margin:18px 0;";
 
-  await audioContext.resume();
-}
+viralButtons.innerHTML = `
+  <button id="bestMomentButton" class="primary-btn">
+    ✂️ CUT BEST MOMENT
+  </button>
+  <button id="viralMomentButton" class="secondary-btn">
+    🔥 VIRAL MOMENT
+  </button>
+`;
 
-// Scan the video and find the loudest 60-second window
-async function findBestMoment() {
+previewButton.parentNode.insertBefore(viralButtons, previewButton);
+
+const bestButton = document.getElementById("bestMomentButton");
+const viralButton = document.getElementById("viralMomentButton");
+
+async function analyseBestMoment() {
   if (!video.src || !video.duration) {
     alert("Importe d'abord une vidéo !");
     return;
@@ -145,106 +183,105 @@ async function findBestMoment() {
 
   if (scanning) return;
 
-  if (video.duration <= MAX_CLIP_DURATION) {
-    setClip(0, video.duration);
-    alert("Ta vidéo entière fait déjà 60 secondes ou moins !");
+  if (video.duration <= getClipDuration()) {
+    setClip(0);
+    alert("Ta vidéo entière peut tenir dans un seul extrait !");
     return;
   }
 
   scanning = true;
-  bestMomentButton.disabled = true;
-  viralMomentButton.disabled = true;
+  bestButton.disabled = true;
+  viralButton.disabled = true;
+  status.textContent = "Analyse du son en cours...";
 
+  const originalTime = video.currentTime;
   const originalRate = video.playbackRate;
   const samples = [];
-  const data = new Uint8Array( analyser ? analyser.fftSize : 2048 );
 
   try {
-    await prepareAudioAnalysis();
+    if (!audioContext) {
+      audioContext = new AudioContext();
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 2048;
 
-    video.pause();
-    video.currentTime = 0;
-    video.playbackRate = 4;
-
-    await video.play();
-
-    await new Promise((resolve) => {
-      function sample() {
-        if (!scanning) {
-          resolve();
-          return;
-        }
-
-        analyser.getByteTimeDomainData(data);
-
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) {
-          const value = (data[i] - 128) / 128;
-          sum += value * value;
-        }
-
-        const rms = Math.sqrt(sum / data.length);
-
-        samples.push({
-          time: video.currentTime,
-          score: rms
-        });
-
-        if (video.ended) {
-          resolve();
-        } else {
-          requestAnimationFrame(sample);
-        }
-      }
-
-      requestAnimationFrame(sample);
-    });
-
-    video.pause();
-    video.playbackRate = originalRate;
-
-    if (!samples.length) {
-      throw new Error("Aucun son détecté.");
+      audioSource = audioContext.createMediaElementSource(video);
+      audioSource.connect(analyser);
+      analyser.connect(audioContext.destination);
     }
 
-    // Find the 60-second window with the highest average sound level
+    await audioContext.resume();
+
+    const data = new Uint8Array(analyser.fftSize);
+    const duration = video.duration;
+    const step = 2;
+
+    video.pause();
+
+    // Measure sound level at different moments
+    for (let time = 0; time < duration; time += step) {
+      video.currentTime = time;
+
+      await new Promise(resolve => {
+        video.addEventListener("seeked", resolve, { once: true });
+      });
+
+      analyser.getByteTimeDomainData(data);
+
+      let sum = 0;
+
+      for (let i = 0; i < data.length; i++) {
+        const value = (data[i] - 128) / 128;
+        sum += value * value;
+      }
+
+      samples.push({
+        time,
+        score: Math.sqrt(sum / data.length)
+      });
+    }
+
+    const clipDuration = getClipDuration();
     let bestStart = 0;
     let bestScore = -1;
 
-    const step = 5;
-
-    for (let start = 0; start <= video.duration - MAX_CLIP_DURATION; start += step) {
-      const windowSamples = samples.filter(
-        item => item.time >= start && item.time < start + MAX_CLIP_DURATION
+    for (let start = 0; start <= duration - clipDuration; start += step) {
+      const window = samples.filter(
+        sample =>
+          sample.time >= start &&
+          sample.time < start + clipDuration
       );
 
-      if (!windowSamples.length) continue;
+      if (!window.length) continue;
 
-      const average = windowSamples.reduce(
-        (total, item) => total + item.score, 0
-      ) / windowSamples.length;
+      const score = window.reduce(
+        (total, sample) => total + sample.score,
+        0
+      ) / window.length;
 
-      if (average > bestScore) {
-        bestScore = average;
+      if (score > bestScore) {
+        bestScore = score;
         bestStart = start;
       }
     }
 
-    setClip(bestStart, bestStart + MAX_CLIP_DURATION);
+    setClip(bestStart);
     video.currentTime = bestStart;
 
-    alert("🔥 Meilleur passage détecté ! Durée : 60 secondes maximum.");
+    status.textContent =
+      "Meilleur passage sonore trouvé ! Vérifie ton extrait.";
 
   } catch (error) {
     video.pause();
-    video.playbackRate = originalRate;
-    alert("Impossible d'analyser le son de cette vidéo. Vérifie qu'elle contient une piste audio.");
+    video.currentTime = originalTime;
+    status.textContent = "L'analyse audio n'a pas fonctionné.";
+    alert("Impossible d'analyser cette vidéo. Réessaie avec une vidéo contenant du son.");
   } finally {
+    video.playbackRate = originalRate;
     scanning = false;
-    bestMomentButton.disabled = false;
-    viralMomentButton.disabled = false;
+    bestButton.disabled = false;
+    viralButton.disabled = false;
   }
 }
 
-bestMomentButton.addEventListener("click", findBestMoment);
-viralMomentButton.addEventListener("click", findBestMoment);
+bestButton.addEventListener("click", analyseBestMoment);
+viralButton.addEventListener("click", analyseBestMoment);
