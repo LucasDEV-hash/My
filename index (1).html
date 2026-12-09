@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0813">
+  <title>MonClipViral — Studio vidéo</title>
+  <meta name="description" content="Transforme tes longues vidéos en clips courts avec MonClipViral.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="glow glow-a"></div><div class="glow glow-b"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="MonClipViral accueil">
+      <span class="brand-icon">▶</span><span>MonClip<span class="gradient-text">Viral</span></span>
+    </a>
+    <span class="free-pill"><i></i> VERSION GRATUITE</span>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div class="eyebrow"><span class="spark">✦</span> TON STUDIO DE CLIPS</div>
+      <h1>Une vidéo.<br><span class="gradient-text">Des clips viraux.</span></h1>
+      <p class="intro">Prépare tes vidéos courtes pour TikTok, Reels et YouTube Shorts depuis un seul endroit.</p>
+    </section>
+
+    <section class="workspace">
+      <div class="section-head">
+        <div><div class="step">ÉTAPE 01</div><h2>Importe ta vidéo</h2></div>
+        <span class="local-tag">Traitement local</span>
+      </div>
+      <label class="upload-zone" for="videoFile" id="dropZone">
+        <input id="videoFile" type="file" accept="video/*">
+        <span class="upload-icon">↑</span>
+        <strong>Choisir une vidéo</strong>
+        <span class="muted">ou glisse ton fichier ici</span>
+        <small>MP4, MOV, WEBM… La vidéo reste sur ton appareil.</small>
+      </label>
+      <div class="video-area hidden" id="videoArea">
+        <video id="videoPreview" controls playsinline></video>
+        <div class="file-meta"><span id="fileName">Ma vidéo</span><span id="fileDuration"></span></div>
+      </div>
+
+      <div class="section-head options-head">
+        <div><div class="step">ÉTAPE 02</div><h2>Personnalise tes clips</h2></div>
+      </div>
+      <div class="settings-grid">
+        <div class="setting">
+          <label for="clipLength">Durée du clip</label>
+          <select id="clipLength"><option value="15">15 secondes</option><option value="30" selected>30 secondes</option><option value="45">45 secondes</option><option value="60">60 secondes</option></select>
+        </div>
+        <div class="setting">
+          <label for="aspect">Format vidéo</label>
+          <select id="aspect"><option value="9:16">Vertical · 9:16</option><option value="1:1">Carré · 1:1</option><option value="16:9">Paysage · 16:9</option></select>
+        </div>
+      </div>
+      <label class="toggle-row"><span><b>Sous-titres automatiques</b><small>Option à connecter à un moteur de transcription</small></span><input type="checkbox" id="captions" checked><span class="switch"></span></label>
+
+      <div class="section-head output-head">
+        <div><div class="step">ÉTAPE 03</div><h2>Prépare ton extrait</h2></div>
+      </div>
+      <div class="trim-panel">
+        <div class="trim-top"><span>Début de l'extrait</span><strong id="startLabel">00:00</strong></div>
+        <input type="range" id="startRange" min="0" max="0" value="0" disabled>
+        <div class="trim-top"><span>Fin de l'extrait</span><strong id="endLabel">00:00</strong></div>
+        <input type="range" id="endRange" min="0" max="0" value="0" disabled>
+        <p class="hint" id="trimHint">Importe une vidéo pour choisir un passage.</p>
+        <button class="primary-btn" id="previewClip" disabled><span>▶</span> Prévisualiser mon extrait</button>
+        <button class="secondary-btn" id="downloadClip" disabled>Télécharger l'extrait</button>
+        <p class="notice" id="status">La création automatique par IA et l'API OpusClip ne sont pas encore connectées.</p>
+      </div>
+    </section>
+
+    <section class="bottom-note">
+      <div class="note-icon">✦</div>
+      <div><b>MonClipViral évolue avec toi</b><p>Cette première version permet d'importer une vidéo, de sélectionner un passage et de le prévisualiser. Les fonctions IA nécessiteront une connexion serveur sécurisée.</p></div>
+    </section>
+  </main>
+  <footer>MONCLIPVIRAL © <span id="year"></span> · FAIT POUR LES CRÉATEURS</footer>
+  <script src="script.js"></script>
+</body>
+</html>
